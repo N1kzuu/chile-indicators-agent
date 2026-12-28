@@ -1,5 +1,8 @@
 # Chilean economic indicators agent
 
+**[Try the live demo](https://chile-indicators-agent.streamlit.app)** in Spanish or English. If it is
+asleep, wake it up and give it a minute.
+
 An AI agent that answers questions such as "My rent is 18.5 UF, how much is that in pesos?" and
 **never shows a figure that its data source did not return**.
 
