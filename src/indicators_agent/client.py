@@ -1,10 +1,15 @@
-"""Small client for mindicador.cl, which republishes Banco Central de Chile data."""
+"""Client for two free APIs that republish Banco Central de Chile data.
+
+findic.cl and mindicador.cl share the same paths and almost the same format, so the
+second one covers for the first when it is down.
+"""
 
 import asyncio
 import json
+import logging
 import os
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from time import monotonic
@@ -12,8 +17,10 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-BASE_URL = "https://mindicador.cl/api"
+SOURCES = ("findic.cl", "mindicador.cl")
 CHILE = ZoneInfo("America/Santiago")
+
+logger = logging.getLogger(__name__)
 
 
 class DataUnavailable(Exception):
@@ -24,6 +31,7 @@ class DataUnavailable(Exception):
 class Point:
     day: date
     value: float
+    source: str = field(default=SOURCES[0], compare=False)
 
 
 def default_cache_dir() -> Path:
@@ -32,13 +40,12 @@ def default_cache_dir() -> Path:
     )
 
 
-class MindicadorClient:
-    """Reads mindicador.cl and keeps a copy of every good response on disk.
+class IndicatorClient:
+    """Tries each source in order and keeps a copy of every good response on disk.
 
-    The API is free and sometimes goes down. Past years never change, so they are read
-    from disk once saved. Current data is always requested, and the saved copy is only
-    used if the source fails. Every value keeps its own date, so an old copy still tells
-    the truth about how old it is.
+    Closed years never change, so they are read from disk once saved. Current data is
+    always requested, and the saved copy is only used if every source fails. Each value
+    keeps its date and source, so an old copy still tells the truth about its age.
     """
 
     def __init__(
@@ -46,9 +53,9 @@ class MindicadorClient:
         http: httpx.AsyncClient | None = None,
         cache_dir: Path | None = None,
         ttl: float = 900,
-        retries: int = 2,
+        retries: int = 1,
     ):
-        self._http = http or httpx.AsyncClient(timeout=8, follow_redirects=True)
+        self._http = http or httpx.AsyncClient(timeout=6, follow_redirects=True)
         self._cache_dir = cache_dir or default_cache_dir()
         self._ttl = ttl
         self._retries = retries
@@ -64,7 +71,7 @@ class MindicadorClient:
     async def year(self, code: str, year: int) -> list[Point]:
         """Every value published for a year, oldest first. Empty if there are none."""
         path = f"{code}/{year}"
-        if year < datetime.now(CHILE).year and (saved := self._load(path)):
+        if _is_closed(year) and (saved := self._load(path)):
             return saved
         return await self._series(path)
 
@@ -73,7 +80,7 @@ class MindicadorClient:
         if cached and monotonic() - cached[0] < self._ttl:
             return cached[1]
         try:
-            points = _parse(await self._get(path))
+            points = await self._fetch(path)
         except DataUnavailable:
             points = self._load(path)
             if not points:
@@ -89,7 +96,7 @@ class MindicadorClient:
     def _load(self, path: str) -> list[Point]:
         try:
             saved = json.loads(self._file(path).read_text())
-            return [Point(date.fromisoformat(day), value) for day, value in saved]
+            return [Point(date.fromisoformat(day), value, source) for day, value, source in saved]
         except (OSError, ValueError, TypeError):
             return []
 
@@ -99,15 +106,25 @@ class MindicadorClient:
         with suppress(OSError):  # a read-only disk must not break the answer
             self._cache_dir.mkdir(parents=True, exist_ok=True)
             temporary = self._file(path).with_suffix(f".{os.getpid()}.tmp")
-            temporary.write_text(json.dumps([[p.day.isoformat(), p.value] for p in points]))
+            temporary.write_text(
+                json.dumps([[p.day.isoformat(), p.value, p.source] for p in points])
+            )
             temporary.replace(self._file(path))
 
-    async def _get(self, path: str) -> dict:
+    async def _fetch(self, path: str) -> list[Point]:
+        for source in SOURCES:
+            try:
+                return _parse(await self._get(source, path), source)
+            except DataUnavailable as error:
+                logger.warning("%s", error)
+        raise DataUnavailable("The data sources are not responding. Try again later.")
+
+    async def _get(self, source: str, path: str) -> dict:
         for attempt in range(self._retries + 1):
             if attempt:
-                await asyncio.sleep(0.5 * 2 ** (attempt - 1))
+                await asyncio.sleep(0.5)
             try:
-                response = await self._http.get(f"{BASE_URL}/{path}")
+                response = await self._http.get(f"https://{source}/api/{path}")
                 if response.status_code >= 500 or response.status_code == 429:
                     continue
                 response.raise_for_status()
@@ -115,19 +132,27 @@ class MindicadorClient:
             except httpx.TransportError:
                 continue
             except (httpx.HTTPStatusError, ValueError) as error:
-                raise DataUnavailable(f"mindicador.cl rejected the request for {path}.") from error
-        raise DataUnavailable("mindicador.cl is not responding. Try again later.")
+                raise DataUnavailable(f"{source} rejected the request for {path}.") from error
+        raise DataUnavailable(f"{source} is not responding.")
 
 
-def _parse(payload: dict) -> list[Point]:
+def _is_closed(year: int) -> bool:
+    """Monthly figures for December are published weeks later, so allow until April."""
+    return datetime.now(CHILE).date() >= date(year + 1, 4, 1)
+
+
+def _parse(payload: dict, source: str) -> list[Point]:
     try:
         return sorted(
-            Point(_chile_day(item["fecha"]), float(item["valor"])) for item in payload["serie"]
+            Point(_chile_day(item["fecha"]), float(item["valor"]), source)
+            for item in payload["serie"]
         )
     except (KeyError, TypeError, ValueError) as error:
-        raise DataUnavailable("mindicador.cl returned data in an unexpected format.") from error
+        raise DataUnavailable(f"{source} returned data in an unexpected format.") from error
 
 
-def _chile_day(timestamp: str) -> date:
-    # Timestamps are midnight in Chile written in UTC, e.g. 2026-12-24T03:00:00.000Z.
-    return datetime.fromisoformat(timestamp).astimezone(CHILE).date()
+def _chile_day(text: str) -> date:
+    """findic.cl sends a plain date. mindicador.cl sends midnight in Chile written in UTC."""
+    if len(text) == 10:
+        return date.fromisoformat(text)
+    return datetime.fromisoformat(text).astimezone(CHILE).date()

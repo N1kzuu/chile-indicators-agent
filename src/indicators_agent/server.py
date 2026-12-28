@@ -4,7 +4,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
 from . import catalog
-from .client import DataUnavailable, MindicadorClient
+from .client import DataUnavailable, IndicatorClient
 from .service import IndicatorService
 
 
@@ -53,7 +53,7 @@ async def _safely(call):
 
 
 def main() -> None:
-    build_server(IndicatorService(MindicadorClient())).run()
+    build_server(IndicatorService(IndicatorClient())).run()
 
 
 if __name__ == "__main__":

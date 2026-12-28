@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import median
 
 from .agent import Result, ask, build_graph, mcp_tools
-from .client import MindicadorClient
+from .client import IndicatorClient
 from .grounding import contains_figure, has_figures
 from .models import load_model, model_name
 from .service import IndicatorService
@@ -52,7 +52,7 @@ async def expected_figure(service: IndicatorService, case: dict) -> float | None
 
 
 async def evaluate(cases: list[dict], model: str, pause: float = 0) -> list[Score]:
-    client = MindicadorClient()
+    client = IndicatorClient()
     service = IndicatorService(client)
     scores = []
     async with mcp_tools() as tools:
@@ -92,7 +92,7 @@ def main() -> None:
         "--pause", type=float, default=8, help="seconds between cases, for free-tier rate limits"
     )
     args = parser.parse_args()
-    cases = tomllib.loads(args.cases.read_text())["case"]
+    cases = tomllib.loads(args.cases.read_text(encoding="utf-8"))["case"]
     scores = asyncio.run(evaluate(cases, args.model, args.pause))
     print("\n" + table(args.model, scores))
     raise SystemExit(any(s.failures for s in scores))

@@ -14,7 +14,7 @@ flowchart LR
     Q[Question] --> M[Model]
     M -->|tool call| T[MCP server]
     T -->|result| M
-    T <--> S[(mindicador.cl)]
+    T <--> S[(findic.cl, then<br/>mindicador.cl)]
     M -->|draft answer| V{Every figure<br/>in a tool result?}
     V -->|yes| A[Answer]
     V -->|no, first time| M
@@ -28,8 +28,8 @@ flowchart LR
   back to the model once. If it happens again, the answer is withheld.
 - **Rules live in code.** Prices change in percent, rates in percentage points, and monthly inflation
   is compounded. Old data carries a warning, so it is not presented as current.
-- **It survives a source outage.** The free API sometimes goes down, so good responses are saved to
-  disk and reused with their original dates.
+- **It survives a source outage.** If findic.cl fails, the client tries mindicador.cl, then the last
+  copy saved on disk. Each value keeps its original date and source.
 
 ## Run it
 
@@ -40,6 +40,8 @@ pip install -e ".[app,gemini]"
 export GOOGLE_API_KEY=your-key
 streamlit run app.py
 ```
+
+In Windows PowerShell, set the key with `$env:GOOGLE_API_KEY = "your-key"`.
 
 From the terminal, with the tool calls, time and tokens:
 
@@ -87,9 +89,12 @@ questions. The right figures are calculated when the evaluation runs, because th
 - The check proves that a figure exists in the evidence, not that the sentence around it is true. An
   answer could still attach the right number to the wrong date. The evaluation covers that risk.
 - A figure in the question counts as known, so the user's own amount can be repeated.
+- Accumulated inflation is compounded from monthly figures rounded to one decimal, so it can differ
+  slightly from the official one.
 - Each question is independent. The agent does not remember the previous one.
-- Data comes from [mindicador.cl](https://mindicador.cl), an open service that republishes Banco
-  Central de Chile figures. Some of its series can be months behind. This is not financial advice.
+- Data comes from [findic.cl](https://findic.cl) and [mindicador.cl](https://mindicador.cl), free
+  services that republish Banco Central de Chile figures. They are not official sources, and this is
+  not financial advice.
 - On the free Gemini tier, Google may use what you send to improve its products.
 
 ## License

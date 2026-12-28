@@ -3,7 +3,7 @@ from datetime import date
 import httpx
 import pytest
 
-from indicators_agent.client import MindicadorClient
+from indicators_agent.client import IndicatorClient
 from indicators_agent.service import IndicatorService
 
 TODAY = date(2026, 12, 28)
@@ -34,4 +34,4 @@ def respond(request: httpx.Request) -> httpx.Response:
 @pytest.fixture
 def service(tmp_path) -> IndicatorService:
     http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-    return IndicatorService(MindicadorClient(http, tmp_path), today=lambda: TODAY)
+    return IndicatorService(IndicatorClient(http, tmp_path), today=lambda: TODAY)

@@ -35,11 +35,11 @@ INDICATORS = {
     for i in (
         Indicator("uf", "Unidad de Fomento (UF)", "CLP", Kind.PRICE, 1977, _DAILY, True),
         Indicator("utm", "Unidad Tributaria Mensual (UTM)", "CLP", Kind.PRICE, 1990, 40, True),
-        Indicator("dolar", "US dollar, observed rate", "CLP", Kind.PRICE, 1984, _DAILY, True),
+        Indicator("dolar", "US dollar, observed rate", "CLP", Kind.PRICE, 1982, _DAILY, True),
         Indicator("euro", "Euro", "CLP", Kind.PRICE, 1999, _DAILY, True),
         Indicator("libra_cobre", "Copper, per pound", "USD", Kind.PRICE, 2012, _DAILY),
-        Indicator("tpm", "Monetary policy rate (TPM)", "%", Kind.RATE, 2001, _DAILY),
-        Indicator("tasa_desempleo", "Unemployment rate", "%", Kind.RATE, 2009, _MONTHLY),
+        Indicator("tpm", "Monetary policy rate (TPM)", "%", Kind.RATE, 1998, _DAILY),
+        Indicator("tasa_desempleo", "Unemployment rate", "%", Kind.RATE, 2010, _MONTHLY),
         Indicator("imacec", "Imacec, 12-month change", "%", Kind.RATE, 1997, _MONTHLY),
         Indicator("ipc", "CPI, monthly change (IPC)", "%", Kind.MONTHLY_INFLATION, 1928, _MONTHLY),
     )

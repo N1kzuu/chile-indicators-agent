@@ -8,7 +8,7 @@ from indicators_agent.evaluate import expected_figure, score
 from indicators_agent.server import build_server
 from indicators_agent.service import IndicatorService
 
-CASES = tomllib.loads(Path("evals/cases.toml").read_text())["case"]
+CASES = tomllib.loads(Path("evals/cases.toml").read_text(encoding="utf-8"))["case"]
 
 
 def result(answer, *tools, verified=True):

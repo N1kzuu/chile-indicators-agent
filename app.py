@@ -76,4 +76,4 @@ elif question:
             history.append((question, reply))
             show(reply)
 
-st.caption("Data: mindicador.cl, from Banco Central de Chile. Not financial advice.")
+st.caption("Data: Banco Central de Chile, via findic.cl and mindicador.cl. Not financial advice.")

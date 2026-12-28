@@ -1,14 +1,12 @@
 """The calculations behind the tools. Plain code, so results are exact and testable."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from math import isfinite, prod
 
 from . import catalog
 from .catalog import Indicator, Kind
-from .client import CHILE, DataUnavailable, MindicadorClient, Point
-
-SOURCE = "mindicador.cl (Banco Central de Chile)"
+from .client import CHILE, DataUnavailable, IndicatorClient, Point
 
 
 def today_in_chile() -> date:
@@ -16,7 +14,7 @@ def today_in_chile() -> date:
 
 
 class IndicatorService:
-    def __init__(self, client: MindicadorClient, today: Callable[[], date] = today_in_chile):
+    def __init__(self, client: IndicatorClient, today: Callable[[], date] = today_in_chile):
         self._client = client
         self._today = today
 
@@ -92,12 +90,12 @@ class IndicatorService:
         if last.year - first.year > 30:
             raise ValueError("Accumulated inflation is limited to 30 years per query.")
         start, end = (first.year, first.month), (last.year, last.month)
-        months: dict[tuple[int, int], float] = {}
+        months: dict[tuple[int, int], Point] = {}
         for year in range(first.year, last.year + 1):
             for point in await self._client.year(indicator.code, year):
                 key = (point.day.year, point.day.month)
                 if start < key <= end:
-                    months[key] = point.value
+                    months[key] = point
         expected = (end[0] - start[0]) * 12 + end[1] - start[1]
         if not expected:
             raise ValueError("Inflation is monthly, so the dates must be in different months.")
@@ -109,8 +107,10 @@ class IndicatorService:
             "first_month": "{}-{:02}".format(*min(months)),
             "last_month": "{}-{:02}".format(*max(months)),
             "months_included": len(months),
-            "accumulated_percent": round((prod(1 + v / 100 for v in months.values()) - 1) * 100, 4),
-            "source": SOURCE,
+            "accumulated_percent": round(
+                (prod(1 + p.value / 100 for p in months.values()) - 1) * 100, 4
+            ),
+            "source": _source(months.values()),
         }
         if len(months) < expected:
             result["warning"] = (
@@ -125,7 +125,7 @@ class IndicatorService:
             "value": point.value,
             "unit": indicator.unit,
             "date": point.day.isoformat(),
-            "source": SOURCE,
+            "source": _source([point]),
         }
         if (asked - point.day).days > indicator.max_age_days:
             result["warning"] = (
@@ -142,3 +142,7 @@ class IndicatorService:
         if day > self._today():
             raise ValueError(f"{day} is in the future. This service does not make forecasts.")
         return day
+
+
+def _source(points: Iterable[Point]) -> str:
+    return f"Banco Central de Chile, via {' and '.join(sorted({p.source for p in points}))}"
