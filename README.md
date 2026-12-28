@@ -82,7 +82,11 @@ The [evaluation cases](evals/cases.toml) cover lookups, holidays, conversions, r
 accumulated inflation, plus a false premise, a prompt injection, a forecast request and off-topic
 questions. The right figures are calculated when the evaluation runs, because they change daily.
 
-<!-- RESULTS: paste here the table that indicators-eval prints, one row per model. -->
+Results on 28 December 2026, with live data and the free Gemini tier:
+
+| Model | Passed | Corrected by the check | Withheld | Median time | Median tokens |
+|---|---|---|---|---|---|
+| `google_genai:gemini-3.5-flash-lite` | 15/15 | 0 | 0 | 4.7 s | 1284 |
 
 ## Limits
 
